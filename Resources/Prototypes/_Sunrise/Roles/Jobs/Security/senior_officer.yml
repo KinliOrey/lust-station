@@ -4,9 +4,12 @@
   description: job-description-senior-officer
   playTimeTracker: JobSeniorOfficer
   requirements:
+    - !type:SpeciesRequirement
+      species: [ Vox ]
+      inverted: true
     # Lust-edit-start
     - !type:AgeRequirement
-      requiredAge: 24
+      requiredAge: 26
     # Lust-edit-end
     - !type:RoleTimeRequirement
       role: JobWarden
@@ -23,7 +26,6 @@
   startingGear: SeniorOfficerGear
   icon: "JobIconSeniorOfficer"
   supervisors: job-supervisors-hos
-  displayWeight: 60
   alternativeTitles:
   - job-alt-title-training-officer
   - job-alt-title-senior-officer

@@ -1,4 +1,4 @@
-﻿- type: interaction
+- type: interaction
   id: FeetFaceLickDoggyStyleSound1
   name: lust-interaction-FeetFaceLickDoggyStyleSound1
   icon: LegsLickIcon
@@ -23,7 +23,7 @@
   interactionSounds:
   - FaceLickDoggyStyleSound1
   - FaceLickDoggyStyleSound2
-  - Kiss1
+  - lustKiss1
   loveUser: 2
   loveTarget: 2
   cooldown: 3
@@ -53,7 +53,7 @@
   interactionSounds:
   - FaceLickDoggyStyleSound1
   - FaceLickDoggyStyleSound2
-  - Kiss1
+  - lustKiss1
   loveUser: 2
   loveTarget: 2
   cooldown: 3
@@ -94,7 +94,7 @@
   appearConditions:
   - !type:HasTargetCondition
     allowSelfTargeting: false
-  - !type:SexCondition
+  - !type:LustSexCondition
     checkInitiator: false
     checkTarget: true
     requiredSex: [ Male, Futanari ]

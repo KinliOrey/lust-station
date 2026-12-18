@@ -4,6 +4,9 @@
   description: job-description-blueshield-ensign
   playTimeTracker: JobBlueShieldEnsign
   requirements:
+    - !type:SpeciesRequirement
+      species: [ Vox, Felinid, Resomi ]
+      inverted: true
     - !type:DepartmentTimeRequirement
       department: BlueShield
       time: 62000 # 20 hrs
@@ -38,7 +41,7 @@
     - BlueShieldEnsign
   special:
     - !type:AddImplantSpecial
-      implants: [ MindShieldImplant ]
+      implants: [ MindShieldImplant, BluespaceImplant, ReviverImplant, ProtoAdrenalImplant, DeathRattleImplantBlueShield ]
 
 - type: startingGear
   id: BlueShieldEnsignGear

@@ -30,7 +30,7 @@
           - gridPaths:
             - /Maps/_Sunrise/Shuttles/Security/mosquitt.yml
             - /Maps/_Sunrise/Shuttles/Security/arrow.yml
-            - /Maps/_Sunrise/Shuttles/Security/security.yml
+            #- /Maps/_Sunrise/Shuttles/Security/security.yml
           # Lust-End
             priorityTag: DockSecurity
         - type: StationEmergencyShuttle
@@ -73,8 +73,8 @@
             Psychologist: [ 1, 1 ]
             #science (4)
             SeniorResearcher: [ 1, 1 ]
-            Roboticist: [ 2, 3 ]
-            Scientist: [ 4, 4 ]
+            Roboticist: [ 1, 2 ]
+            Scientist: [ 4, 5 ]
             ResearchAssistant: [ 2, 2 ] #intern, not counted
             #security (9 - 10)
             Warden: [ 1, 1 ]
@@ -96,9 +96,10 @@
             Musician: [ 1, 1 ]
             #blueshield (1)
             BlueShieldOfficer: [ 1, 1 ]
-            #law (3)
+            #law (5)
             IAA: [ 1, 1 ]
             Lawyer: [ 1, 2 ]
+            NtrOfficer: [1, 1] # lust-edit
             #silicon (2)
             StationAi: [ 1, 1 ]
             Borg: [ 2, 2 ]

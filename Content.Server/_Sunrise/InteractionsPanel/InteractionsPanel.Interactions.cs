@@ -19,6 +19,7 @@ using Robust.Shared.Audio;
 using Robust.Shared.Input.Binding;
 using Robust.Shared.Map;
 using Robust.Shared.Network;
+using Content.Shared._Lust.Smell;
 using Robust.Shared.Player;
 using Robust.Shared.Random;
 using Content.Shared.IdentityManagement;
@@ -42,6 +43,10 @@ public partial class InteractionsPanel
             {
                 subs.Event<InteractionMessage>(OnInteractionMessageReceived);
                 subs.Event<RequestUndressMessage>(OnUndressMessageReceived);
+                // Lust edit - изменение доступности панели владельцем.
+                subs.Event<SetInteractionPanelEnabledMessage>(OnSetInteractionPanelEnabled);
+                // Lust edit - изменение автоматического снижения прогресса владельцем.
+                subs.Event<SetLoveDecayEnabledMessage>(OnSetLoveDecayEnabled);
             });
 
         SubscribeLocalEvent<InteractionsComponent, GetVerbsEvent<AlternativeVerb>>(AddInteractionsVerb);
@@ -51,6 +56,8 @@ public partial class InteractionsPanel
         SubscribeLocalEvent<InteractionsComponent, ClothingDidUnequippedEvent>(ClothingDidUnequipped);
         SubscribeLocalEvent<InteractionsComponent, DidEquipHandEvent>(DidEquipped);
         SubscribeLocalEvent<InteractionsComponent, DidUnequipHandEvent>(DidUnequipped);
+        // Lust edit - регистрация обработчиков пола борга вынесена в код форка.
+        InitializeLustInteractions();
 
         CommandBinds.Builder
             .Bind(ContentKeyFunctions.Interact, new PointerInputCmdHandler(HandleInteract))
@@ -100,17 +107,19 @@ public partial class InteractionsPanel
             if (ent == player) continue;
             if (!HasComp<InteractionsComponent>(ent)) continue;
             if (!_interaction.InRangeAndAccessible(player, ent)) continue;
+            // Lust edit - пропуск персонажей с отключённой панелью.
+            if (!CanOpenUI(player, ent)) continue;
             entitiesInRange.Add(ent);
         }
 
         if (entitiesInRange.Count > 0)
         {
             var target = entitiesInRange[0];
-            OpenUI(player, target);
+            TryOpenUI(player, target); // Lust edit - проверка доступности панели.
         }
         else
         {
-            OpenUI(player, player);
+            TryOpenUI(player, player); // Lust edit - свою панель можно открыть для включения.
         }
     }
 
@@ -132,7 +141,22 @@ public partial class InteractionsPanel
         if (_mobState.IsDead(entity))
             return false;
         // Lust-End
-        OpenUI(player, entity);
+
+        if (entity != player && TryComp<InteractionsComponent>(entity, out var targetInteractions) &&
+            !targetInteractions.Erp)
+        {
+            _popup.PopupEntity(Loc.GetString("interaction-panel-target-disabled"), player, player);
+            return true;
+        }
+
+        if (entity != player && TryComp<InteractionsComponent>(player, out var userInteractions) &&
+            !userInteractions.Erp)
+        {
+            _popup.PopupEntity(Loc.GetString("interaction-panel-user-disabled"), player, player);
+            return true;
+        }
+
+        TryOpenUI(player, entity); // Lust edit - ввод по цели панели поглощается даже при отказе.
         return true;
     }
 
@@ -190,9 +214,12 @@ public partial class InteractionsPanel
         var target = ent.Comp.CurrentTarget;
         if (target == null)
             return;
+        // Lust edit - защита от взаимодействия после отключения панели целью.
+        if (!CanOpenUI(ent, target.Value))
+            return;
         // Lust-Start
         if (_mobState.IsDead(target.Value)) //Lust-Edit
-            return; 
+            return;
         // Lust-End
         if (!_playerManager.TryGetSessionByEntity(ent.Owner, out var userSession))
             return;
@@ -205,15 +232,20 @@ public partial class InteractionsPanel
 
         if (args is { IsCustom: true, CustomData: not null })
         {
+            // Lust added - снижение прогресса учитывает фактического партнёра по взаимодействию.
+            TrackLoveDecayPartner(ent.Owner, target.Value);
             HandleCustomInteraction(ent.Owner, target.Value, args.InteractionId, args.CustomData, userSession, targetSession, targetIsPlayer);
             return;
         }
 
-        if (!_prototypeManager.TryIndex<InteractionPrototype>(args.InteractionId, out var interactionPrototype))
+        if (!ProtoMan.TryIndex<InteractionPrototype>(args.InteractionId, out var interactionPrototype))
             return;
 
         if (!CheckAllAppearConditions(interactionPrototype, ent.Owner, target.Value))
             return;
+
+        // Lust added - снижение прогресса учитывает фактического партнёра по взаимодействию.
+        TrackLoveDecayPartner(ent.Owner, target.Value);
 
         var userPref = _playerCacheManager.GetEmoteVisibility(userSession.UserId);
         var targetPref = _playerCacheManager.GetEmoteVisibility(targetIsPlayer ? targetSession!.UserId : null);
@@ -240,7 +272,7 @@ public partial class InteractionsPanel
         {
             var rngSound = _random.Pick(interactionPrototype.InteractionSounds);
 
-            if (_prototypeManager.TryIndex(rngSound, out var soundProto))
+            if (ProtoMan.TryIndex(rngSound, out var soundProto))
             {
                 _audio.PlayPvs(soundProto.Sound, ent.Owner, AudioParams.Default);
             }
@@ -249,7 +281,7 @@ public partial class InteractionsPanel
         if (interactionPrototype.SpawnsEffect)
         {
             if (interactionPrototype.EntityEffect != null
-                && _prototypeManager.TryIndex(interactionPrototype.EntityEffect.Value, out var effectPrototype))
+                && ProtoMan.TryIndex(interactionPrototype.EntityEffect.Value, out var effectPrototype))
             {
                 if (_random.Prob(interactionPrototype.EffectChance))
                 {
@@ -318,9 +350,7 @@ public partial class InteractionsPanel
         if (string.IsNullOrWhiteSpace(type) || type == "none")
             return;
 
-        var sex = TryComp<HumanoidProfileComponent>(ent, out var humanoid)
-            ? humanoid.Sex.ToString().ToLowerInvariant()
-            : "unknown";
+        var sex = GetLustInteractionSex(ent);
 
         switch (type.ToLowerInvariant())
         {
@@ -410,13 +440,13 @@ public partial class InteractionsPanel
             _chatManager.ChatMessageToManyFiltered(filter, ChatChannel.Emotes, msg, msg, user, false, true, Color.Pink);
         }
 
-        if (!string.IsNullOrEmpty(data.SoundId) && _prototypeManager.TryIndex<InteractionSoundPrototype>(data.SoundId, out var soundProto))
+        if (!string.IsNullOrEmpty(data.SoundId) && ProtoMan.TryIndex<InteractionSoundPrototype>(data.SoundId, out var soundProto))
         {
             _audio.PlayPvs(soundProto.Sound, user, AudioParams.Default);
         }
 
         if (data.SpawnsEffect && !string.IsNullOrEmpty(data.EntityEffectId) &&
-            _prototypeManager.TryIndex<InteractionEntityEffectPrototype>(data.EntityEffectId, out var effectProto))
+            ProtoMan.TryIndex<InteractionEntityEffectPrototype>(data.EntityEffectId, out var effectProto))
         {
             if (_random.Prob(data.EffectChance))
             {
@@ -458,6 +488,8 @@ public partial class InteractionsPanel
 
     private void UpdateLove(EntityUid uid, InteractionsComponent comp, float frameTime)
     {
+        UpdateLoveDecayPartner(uid, comp);
+
         if (comp.LoveAmount <= 0)
         {
             if (TryComp<LoveVisionComponent>(uid, out var loveVisionComp) && loveVisionComp.FromLoveSystem)
@@ -467,11 +499,16 @@ public partial class InteractionsPanel
             return;
         }
 
-        comp.LoveAmount -= LoveDecayRate * frameTime;
-        if (comp.LoveAmount < 0)
-            comp.LoveAmount = 0;
+        // Lust edit start - возможность отключить автоматическое снижение прогресса.
+        if (ShouldDecayLove((uid, comp)))
+        {
+            comp.LoveAmount -= LoveDecayRate * frameTime;
+            if (comp.LoveAmount < 0)
+                comp.LoveAmount = 0;
 
-        Dirty(uid, comp);
+            Dirty(uid, comp);
+        }
+        // Lust edit end
 
         var ratio = (float)(comp.LoveAmount / comp.MaxLoveAmount).Float();
         var hasEffect = HasComp<LoveVisionComponent>(uid);
@@ -496,14 +533,20 @@ public partial class InteractionsPanel
         if (IsOnCooldown(uid, "orgasm"))
             return;
 
+        // Lust edit - отключение спада не отменяет сброс прогресса после оргазма.
         comp.LoveAmount = 0;
 
         _chatSystem.TrySendInGameICMessage(uid, "кончает", InGameICChatType.Emote, false);
         _chatSystem.TryEmoteWithChat(uid, "Moan");
 
-        if (TryComp<HumanoidProfileComponent>(uid, out var humanoidAppearanceComponent) && humanoidAppearanceComponent.Sex == Sex.Male)
+        if (ShouldSpawnLustSemen(uid))
             SpawnSemen("Semen", Transform(uid).Coordinates);
-
+        // Lust-Edit-Start
+        RaiseLocalEvent(new OrgasmPerformedEvent
+        {
+            User = uid,
+        });
+        // Lust-Edit-End
         SetCooldown(uid, "orgasm", TimeSpan.FromSeconds(OrgasmCooldownSeconds));
         Dirty(uid, comp);
     }
@@ -530,13 +573,22 @@ public partial class InteractionsPanel
         Dirty(uid, comp);
 
         var ratio = (float)(comp.LoveAmount / comp.MaxLoveAmount).Float();
-
-        if (ratio >= 0.33f && !HasComp<LoveVisionComponent>(uid))
+        // Lust-Edit-Start
+        if (ratio >= 0.33f)
         {
-            var newComp = AddComp<LoveVisionComponent>(uid);
-            newComp.FromLoveSystem = true;
-            Dirty(uid, newComp);
+            if (!HasComp<LoveVisionComponent>(uid))
+            {
+                var newComp = AddComp<LoveVisionComponent>(uid);
+                newComp.FromLoveSystem = true;
+                Dirty(uid, newComp);
+            }
+
+            RaiseLocalEvent(new ArousalStartedEvent
+            {
+                Uid = uid,
+            });
         }
+        // Lust edit end
         else if (ratio < 0.33f && TryComp<LoveVisionComponent>(uid, out var loveVision) && loveVision.FromLoveSystem)
         {
             RemComp<LoveVisionComponent>(uid);
@@ -590,6 +642,10 @@ public partial class InteractionsPanel
 
     private void AddInteractionsVerb(Entity<InteractionsComponent> ent, ref GetVerbsEvent<AlternativeVerb> args)
     {
+        // Lust edit - глагол доступен только персонажам с компонентом панели.
+        if (!TryComp<InteractionsComponent>(args.User, out _))
+            return;
+
         if (!TryComp<UserInterfaceComponent>(args.User, out var interfaceComponent))
             return;
 
@@ -602,11 +658,15 @@ public partial class InteractionsPanel
         var user = args.User;
         var target = args.Target;
 
+        // Lust edit - не показывать глагол для отключённой панели.
+        if (!CanOpenUI(user, target))
+            return;
+
         AlternativeVerb verb = new()
         {
             Act = () =>
             {
-                OpenUI((user, interfaceComponent), target);
+                TryOpenUI((user, interfaceComponent), target); // Lust edit - повторная проверка при выполнении.
             },
             Text = "Взаимодействовать [F]",
             Priority = -1
@@ -626,4 +686,10 @@ public partial class InteractionsPanel
 
         return result;
     }
+
+    private partial void InitializeLustInteractions();
+
+    private partial string GetLustInteractionSex(EntityUid uid);
+
+    private partial bool ShouldSpawnLustSemen(EntityUid uid);
 }

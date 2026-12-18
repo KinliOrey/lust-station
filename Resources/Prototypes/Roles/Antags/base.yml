@@ -67,6 +67,10 @@
   - Visitor
   - Warden
   # Sunrise edit end
+  # Lust added start
+  - SalvageSpecialist
+  - MiningSpecialist
+  # Lust added end
   blacklist:
     components:
     - AntagImmune
@@ -127,3 +131,5 @@
   abstract: true
   parent: [ MindshieldRestrictedAntag, CyborgBlacklistedAntag, InternBlacklistedAntag ]
   id: RestrictedAntag
+  jobBlacklist:
+  - TramDriver

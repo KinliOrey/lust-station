@@ -4,9 +4,16 @@
   description: job-description-blueshield-operative
   playTimeTracker: JobBlueShieldOperative
   requirements:
-    # - !type:DepartmentTimeRequirement
-    #   department: BlueShield
-    #   time: 124000 # 40 hrs
+    - !type:SpeciesRequirement
+      species: [ Felinid ]
+      inverted: true
+    # Lust-Start
+    - !type:AgeRequirement
+      requiredAge: 25
+    - !type:DepartmentTimeRequirement
+      department: BlueShield
+      time: 124000 # 40 hrs
+    # Lust-End
     - !type:DepartmentTimeRequirement
       department: Command
       time: 124000 # 40 hrs
